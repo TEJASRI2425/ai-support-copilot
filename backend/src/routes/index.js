@@ -9,6 +9,8 @@ router.use('/auth', require('./auth.routes'));
 router.use('/users', require('./users.routes'));
 router.use('/customers', require('./customers.routes'));
 router.use('/tickets', require('./tickets.routes'));
+router.use('/tickets', require('./drafts.routes')); // POST/GET /:id/drafts
+router.use('/drafts', require('./draft.routes')); // /:draftId/{approve,reject,send}
 router.use('/analytics', require('./analytics.routes'));
 
 module.exports = router;

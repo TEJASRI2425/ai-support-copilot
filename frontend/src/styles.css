@@ -75,3 +75,30 @@ body {
 .small { font-size: 12px; }
 .empty { text-align: center; color: var(--muted); padding: 24px; }
 footer { margin-top: 18px; }
+
+/* ---- Phase 3: draft panel ---- */
+.draft-panel {
+  margin-top: 18px; background: var(--card); border: 1px solid var(--line);
+  border-radius: 10px; padding: 16px 18px;
+}
+.draft-panel header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.draft-panel h3 { margin: 0; font-size: 16px; }
+.draft-fields { display: grid; gap: 6px; margin-bottom: 12px; font-size: 14px; }
+.draft-fields strong { color: var(--muted); font-weight: 600; }
+.draft-reply {
+  background: #f4f6fb; border: 1px solid var(--line); border-radius: 8px;
+  padding: 12px 14px; font-size: 14px; line-height: 1.55; white-space: pre-wrap;
+}
+.draft-reply.edited { background: #f2f7f2; }
+.draft-meta { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.draft-actions { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.draft-actions > button { align-self: flex-start; }
+.edit-box { display: flex; flex-direction: column; gap: 8px; }
+.edit-box textarea, .edit-box input {
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font: inherit;
+}
+.draft-panel .empty { text-align: center; padding: 18px; color: var(--muted); }
+button.primary { background: var(--accent); color: white; }
+button.danger { background: #b3261e; color: white; }
+button.ghost { background: transparent; border: 1px solid var(--line); color: var(--ink); }
+button.ghost.small, button.small { font-size: 12px; padding: 4px 10px; }

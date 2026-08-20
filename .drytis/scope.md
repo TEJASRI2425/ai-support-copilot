@@ -16,6 +16,20 @@
 - Full UI: ticket detail pages, editors, dashboards (later phases)
 - Zendesk sync (Phase 5; only the external_source/external_id columns exist now)
 
+## Phase 2 — auth & roles (published by teammate; verified green in this session)
+- [x] email/password login, bcrypt cost 12, JWT httpOnly cookie sessions
+- [x] requireAuth/requireRole middleware, X-Requested-With CSRF check on mutations
+- [x] Engineers see assigned/unassigned tickets only; admin sees all + user mgmt + analytics
+- [x] 89/89 tests green, cred.json maintained
+
+## Phase 3 — ai drafting (current build)
+- [x→] POST/GET drafts endpoints, draft.service.js, llm.provider.js
+- [ ] pending-draft lifecycle with explicit approval; never auto-send
+- [ ] approve as-is vs with-edit distinction logged to analytics_snapshots
+- [ ] malformed LLM output handled gracefully (502, nothing persisted)
+- [ ] minimal frontend draft panel (full three-pane UI in Phase 4)
+
+
 ## Phase 2 — Authentication & Roles (COMPLETE)
 - [x] Email/password login for support_engineer + admin roles
 - [x] bcrypt (cost 12) password hashing; timing-safe login (dummy-hash compare)

@@ -1,7 +1,8 @@
-// App.jsx — Phase 2 shell: login gate + role-aware ticket workspace.
+// App.jsx — Phase 3 shell: login gate + role-aware workspace + AI draft panel.
 import React, { useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext.jsx';
 import Login from './Login.jsx';
+import DraftPanel from './DraftPanel.jsx';
 import { fetchHealth, fetchTickets, fetchMeta, fetchUsers, fetchLatestSnapshot } from './api.js';
 
 const STATUS_LABELS = { open: 'Open', pending: 'Pending', resolved: 'Resolved' };
@@ -17,6 +18,7 @@ function Workspace() {
   const [categoryFilter, setCategoryFilter] = useState('');
   const [error, setError] = useState(null);
   const [tab, setTab] = useState('tickets');         // 'tickets' | 'users' | 'analytics'
+  const [draftTicketId, setDraftTicketId] = useState(null);
 
   async function load() {
     try {
@@ -115,7 +117,7 @@ function Workspace() {
             <thead>
               <tr>
                 <th>#</th><th>Subject</th><th>Category</th><th>Status</th>
-                <th>Priority</th><th>Customer</th><th>Assignee</th><th>External</th>
+                <th>Priority</th><th>Customer</th><th>Assignee</th><th>External</th><th>Draft</th>
               </tr>
             </thead>
             <tbody>
@@ -129,6 +131,16 @@ function Workspace() {
                   <td>{t.customer_name}</td>
                   <td>{t.assignee_name || '—'}</td>
                   <td className="muted">{t.external_source ? `${t.external_source}:${t.external_id}` : '—'}</td>
+              <td>
+                <button
+                  type="button"
+                  className="ghost small"
+                  data-testid={`draft-link-${t.id}`}
+                  onClick={() => setDraftTicketId(t.id)}
+                >
+                  Draft
+                </button>
+              </td>
                 </tr>
               ))}
               {tickets.length === 0 && !error && (
@@ -136,6 +148,14 @@ function Workspace() {
               )}
             </tbody>
           </table>
+
+          {draftTicketId && (
+            <DraftPanel
+              ticketId={draftTicketId}
+              onClose={() => setDraftTicketId(null)}
+              onDraftSent={() => load()}
+            />
+          )}
         </>
       )}
 
@@ -171,7 +191,7 @@ function Workspace() {
       )}
 
       <footer className="muted small">
-        Phase 2 — auth &amp; roles. AI drafting arrives in Phase 3.
+        Phase 3 — AI drafting (approve-before-send). Three-pane UI polish next phase.
       </footer>
     </main>
   );
@@ -191,3 +211,4 @@ export default function App() {
     </AuthProvider>
   );
 }
+

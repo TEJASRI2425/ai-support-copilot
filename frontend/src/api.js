@@ -42,3 +42,10 @@ export const fetchUsers = () => get('/users');
 export const fetchCustomers = () => get('/customers');
 export const fetchMeta = () => get('/meta');
 export const fetchLatestSnapshot = () => get('/analytics/snapshots/latest');
+
+// ---- AI drafts (Phase 3) ----
+export const generateDraft = (ticketId) => post(`/tickets/${ticketId}/drafts`);
+export const fetchDrafts = (ticketId) => get(`/tickets/${ticketId}/drafts`);
+export const approveDraft = (draftId, body) => post(`/drafts/${draftId}/approve`, body);
+export const rejectDraft = (draftId, reason) => post(`/drafts/${draftId}/reject`, { reason });
+export const sendDraft = (draftId) => post(`/drafts/${draftId}/send`, {});
