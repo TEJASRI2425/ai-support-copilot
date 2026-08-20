@@ -1,0 +1,13 @@
+// routes/index.js — mounts all routers under /api.
+const express = require('express');
+
+const router = express.Router();
+
+router.use('/health', require('./health.routes'));
+router.use('/meta', require('./meta.routes'));
+router.use('/users', require('./users.routes'));
+router.use('/customers', require('./customers.routes'));
+router.use('/tickets', require('./tickets.routes'));
+router.use('/analytics', require('./analytics.routes'));
+
+module.exports = router;
