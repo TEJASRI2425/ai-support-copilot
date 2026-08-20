@@ -2,7 +2,13 @@
 // Mutating calls carry X-Requested-With (CSRF guard pairs with the cookie session).
 async function request(path, options = {}) {
   const headers = { ...(options.headers || {}) };
-  if (options.body !== undefined && typeof options.body !== 'string') {
+  if (
+    options.body !== undefined
+    && typeof options.body !== 'string'
+    && !(typeof FormData !== 'undefined' && options.body instanceof FormData)
+  ) {
+    // FormData bodies must keep their browser-generated multipart boundary —
+    // never set Content-Type or JSON-stringify them.
     headers['Content-Type'] = 'application/json';
     options = { ...options, body: JSON.stringify(options.body) };
   }
@@ -49,3 +55,11 @@ export const fetchDrafts = (ticketId) => get(`/tickets/${ticketId}/drafts`);
 export const approveDraft = (draftId, body) => post(`/drafts/${draftId}/approve`, body);
 export const rejectDraft = (draftId, reason) => post(`/drafts/${draftId}/reject`, { reason });
 export const sendDraft = (draftId) => post(`/drafts/${draftId}/send`, {});
+
+// ---- Phase 4 ----
+export const fetchDashboard = () => get('/analytics/dashboard');
+export const importTickets = (file) => {
+  const fd = new FormData();
+  fd.append('file', file);
+  return request('/tickets/import', { method: 'POST', body: fd });
+};

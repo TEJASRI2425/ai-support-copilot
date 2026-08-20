@@ -86,3 +86,28 @@ analytics_snapshots — standalone daily rollup
 | PATCH  | /api/tickets/:id              | update status/priority/assignee (sets resolved_at) |
 | POST   | /api/tickets/:id/comments     | add comment                          |
 | GET    | /api/analytics/snapshots/latest | latest daily snapshot              |
+
+## API endpoints (Phase 2 auth)
+
+| Method | Path                          | Auth                                 |
+| ------ | ----------------------------- | ------------------------------------ |
+| POST   | /api/auth/login               | public, rate-limited, JWT cookie     |
+| POST   | /api/auth/logout              | auth                                 |
+| GET    | /api/auth/me                  | auth                                 |
+
+## API endpoints (Phase 3 AI drafting)
+
+| Method | Path                              | Auth                 |
+| ------ | --------------------------------- | -------------------- |
+| POST   | /api/tickets/:id/drafts           | auth — generate      |
+| GET    | /api/tickets/:id/drafts           | auth — list          |
+| POST   | /api/drafts/:draftId/approve      | auth — as-is or edited |
+| POST   | /api/drafts/:draftId/reject       | auth — with reason   |
+| POST   | /api/drafts/:draftId/send         | auth — explicit only |
+
+## API endpoints (Phase 4 UI + analytics + import)
+
+| Method | Path                          | Auth                              |
+| ------ | ----------------------------- | --------------------------------- |
+| GET    | /api/analytics/dashboard      | admin — approval rate, category volume, avg resolution, ticket counts |
+| POST   | /api/tickets/import           | admin — multipart CSV ≤5 MB, row-level skips with reasons |

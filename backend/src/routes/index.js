@@ -10,6 +10,7 @@ router.use('/users', require('./users.routes'));
 router.use('/customers', require('./customers.routes'));
 router.use('/tickets', require('./tickets.routes'));
 router.use('/tickets', require('./drafts.routes')); // POST/GET /:id/drafts
+router.use('/tickets', require('./import.routes')); // POST /import (admin)
 router.use('/drafts', require('./draft.routes')); // /:draftId/{approve,reject,send}
 router.use('/analytics', require('./analytics.routes'));
 

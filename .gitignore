@@ -9,3 +9,7 @@ coverage/
 .drytis/cred.json
 .playwright-mcp/
 *.corrupt/
+
+# runtime junk
+.playwright-mcp/
+*.log

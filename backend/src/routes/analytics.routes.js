@@ -27,4 +27,13 @@ router.get('/snapshots', async (req, res, next) => {
   }
 });
 
+// GET /api/analytics/dashboard — Phase 4 aggregates for the admin dashboard
+router.get('/dashboard', async (req, res, next) => {
+  try {
+    res.json(await analyticsService.getDashboard());
+  } catch (err) {
+    next(err);
+  }
+});
+
 module.exports = router;
