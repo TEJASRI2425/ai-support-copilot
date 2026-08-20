@@ -45,57 +45,109 @@ async function getDraftById(draftId) {
 }
 
 // ---- Generate ----
+// H1 fix: claim-then-fill. The one-pending-per-ticket slot is reserved with a
+// fast, self-contained INSERT…SELECT WHERE NOT EXISTS transaction that commits
+// IMMEDIATELY — no row lock or pool connection is held during the LLM network
+// call. A draft stuck in 'generating' (process crash mid-flight) is treated as
+// claimable by the next attempt, so a crashed generation can never wedge a
+// ticket: the retry cleans it up and reclaims the slot.
 
 async function generateTicketDraft(ticketId, userId, role) {
   await assertTicketAccess(userId, role, ticketId);
 
-  // One pending draft per ticket. Transaction + FOR UPDATE closes the race window
-  // where two concurrent generates could both pass the check.
-  try {
-    return await db.transaction(async (trx) => {
-    const [existing] = await trx('ticket_drafts')
-      .where({ ticket_id: ticketId, status: 'pending' })
-      .forUpdate()
-      .select('id');
-    if (existing) {
-      throw conflict('A pending draft already exists for this ticket — reject it first to regenerate');
-    }
+  // Step 1 — claim the slot (transaction opens and closes here; ~ms).
+  // The claim may transiently fail on ER_AUTOINC_READ_FAILED (storage hiccup
+  // on this table) — retry a bounded number of times before surfacing.
+  let draftId;
+  const CLAIM_ATTEMPTS = 5;
+  for (let attempt = 1; attempt <= CLAIM_ATTEMPTS; attempt += 1) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      draftId = await db.transaction(async (trx) => {
+        // Drop stale claims from crashed generations (LLM call never completed).
+        // Safe: a claim older than the wait budget cannot still be filling.
+        await trx.raw(
+          `DELETE FROM ticket_drafts
+            WHERE ticket_id = ? AND status = 'generating'
+              AND updated_at < (NOW() - INTERVAL 90 SECOND)`,
+          [ticketId],
+        );
 
+        // Atomically insert a claim ONLY if no live pending/generating draft exists.
+        const claimed = await trx.raw(
+          `INSERT INTO ticket_drafts
+               (ticket_id, requested_by, status)
+           SELECT ?, ?, 'generating'
+           WHERE NOT EXISTS (
+             SELECT 1 FROM ticket_drafts
+              WHERE ticket_id = ? AND status IN ('pending', 'generating')
+           )`,
+          [ticketId, userId, ticketId],
+        );
+        if (claimed[0].affectedRows !== 1) {
+          throw conflict(
+            'A pending draft already exists for this ticket — reject it first to regenerate',
+          );
+        }
+        const [row] = await trx.raw('SELECT LAST_INSERT_ID() AS id');
+        return row[0].id;
+      });
+      break; // claim secured
+    } catch (err) {
+      if (err && err.code === 'ER_AUTOINC_READ_FAILED' && attempt < CLAIM_ATTEMPTS) {
+        // eslint-disable-next-line no-await-in-loop
+        await new Promise((r) => { setTimeout(r, 120 * attempt); });
+        continue;
+      }
+      if (err && (err.code === 'ER_LOCK_DEADLOCK' || err.code === 'ER_LOCK_WAIT_TIMEOUT')) {
+        throw conflict('Draft generation raced with another request — please retry');
+      }
+      throw err;
+    }
+  }
+
+  // Step 2 — call the LLM with ZERO locks, transactions, or reserved pool
+  // connections held. The transaction above has already committed.
+  let aiResult;
+  try {
     const detail = await ticketsService.getTicketDetail(ticketId);
-    const aiResult = await llmProvider.generateDraft(
+    aiResult = await llmProvider.generateDraft(
       {
         id: detail.id, subject: detail.subject, category: detail.category,
         priority: detail.priority, description: detail.description,
       },
       detail.comments,
     );
+  } catch (err) {
+    // LLM failed → release the claim. Next attempt can regenerate cleanly.
+    await db('ticket_drafts').where({ id: draftId, status: 'generating' }).del();
+    throw err;
+  }
 
-    const [id] = await trx('ticket_drafts').insert({
-      ticket_id: ticketId,
-      requested_by: userId,
-      status: 'pending',
-      category_confirmation: aiResult.category_confirmation,
-      priority_suggestion: aiResult.priority_suggestion,
-      summary: aiResult.summary,
-      draft_reply: aiResult.draft_reply,
-      ai_model: aiResult.model,
-    });
+  // Step 3 — fill the claimed row with validated AI output and mark it pending.
+  try {
+    const updated = await db('ticket_drafts')
+      .where({ id: draftId, status: 'generating' })
+      .update({
+        status: 'pending',
+        category_confirmation: aiResult.category_confirmation,
+        priority_suggestion: aiResult.priority_suggestion,
+        summary: aiResult.summary,
+        draft_reply: aiResult.draft_reply,
+        ai_model: aiResult.model,
+        updated_at: db.fn.now(),
+      });
+
+    if (updated === 0) {
+      // Slot was re-claimed by a crash-cleanup in the interim — treat as conflict.
+      throw conflict('Draft generation raced with a stale-claim cleanup — please retry');
+    }
 
     // Metrics: generation counts regardless of later outcome.
     await analyticsService.bumpSnapshot(today(), { ai_drafts_generated: 1 });
-
-    // Read back through trx — the insert isn't committed yet, so the global
-    // pool connection wouldn't see it.
-    const [draft] = await trx('ticket_drafts').select(DRAFT_COLUMNS).where('id', id);
-      return draft;
-    });
+    return getDraftById(draftId);
   } catch (err) {
-    // Concurrent-generate loser: MariaDB raises ER_LOCK_DEADLOCK under the
-    // FOR UPDATE gap lock. Nothing was persisted — surface a typed, retryable
-    // conflict instead of a 500.
-    if (err && (err.code === 'ER_LOCK_DEADLOCK' || err.code === 'ER_LOCK_WAIT_TIMEOUT')) {
-      throw conflict('Draft generation raced with another request — please retry');
-    }
+    if (err && err.isAppError) throw err;
     throw err;
   }
 }

@@ -18,25 +18,39 @@ async function listSnapshots({ limit = 30 } = {}) {
     .limit(Math.min(365, Math.max(1, Number(limit) || 30)));
 }
 
+// Counter columns bumpSnapshot may touch — allowlist guards the identifier
+// interpolation below (MySQL cannot bind identifiers). Request-derived keys
+// must never reach this function.
+const BUMPABLE_COLUMNS = new Set([
+  'tickets_created', 'tickets_resolved',
+  'ai_drafts_generated', 'ai_drafts_approved', 'ai_drafts_edited', 'ai_drafts_rejected',
+]);
+
 // Upsert today's counters by delta — used later by the AI copilot service.
 async function bumpSnapshot(date, deltas) {
   const snapshotDate = date || new Date().toISOString().slice(0, 10);
-  const rows = await db('analytics_snapshots')
-    .where('snapshot_date', snapshotDate)
-    .select('id');
-  if (rows.length === 0) {
-    const [id] = await db('analytics_snapshots').insert({
-      snapshot_date: snapshotDate,
-      ...deltas,
-    });
-    return db('analytics_snapshots').where('id', id).first();
+  // Upsert with atomic increments. INSERT ... ON DUPLICATE KEY UPDATE closes
+  // the first-event-of-day race (two concurrent inserts → ER_DUP_ENTRY and a
+  // lost metric under the old select-then-insert). Values are injected via
+  // bound parameters only.
+  const columns = Object.keys(deltas).filter((c) => BUMPABLE_COLUMNS.has(c));
+  if (columns.length === 0) {
+    return db('analytics_snapshots').where('snapshot_date', snapshotDate).first();
   }
-  const updates = {};
-  for (const [column, delta] of Object.entries(deltas)) {
-    updates[column] = db.raw('?? + ?', [column, Number(delta) || 0]);
-  }
-  await db('analytics_snapshots').where('id', rows[0].id).update(updates);
-  return db('analytics_snapshots').where('id', rows[0].id).first();
+  const insertValues = columns.map((c) => Number(deltas[c]) || 0); // fresh row: seed with the delta itself
+  const updateExpr = columns
+    .map((c) => `\`${c}\` = \`${c}\` + ?`)
+    .join(', '); // existing row: increment atomically on conflict
+  const params = [snapshotDate, ...insertValues, ...columns.map((c) => Number(deltas[c]) || 0)];
+  await db.raw(
+    `INSERT INTO analytics_snapshots (snapshot_date, ${columns.map((c) => `\`${c}\``).join(', ')})
+     VALUES (?, ${columns.map(() => '?').join(', ')})
+     ON DUPLICATE KEY UPDATE ${updateExpr}`,
+    params,
+  );
+  // Re-read AFTER the upsert so the returned row includes the increment just
+  // applied (the raw upsert returns no updated row).
+  return db('analytics_snapshots').where('snapshot_date', snapshotDate).first();
 }
 
 // ---- Dashboard aggregates (Phase 4: data-only; charts render client-side) ----

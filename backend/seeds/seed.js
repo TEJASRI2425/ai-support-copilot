@@ -1,7 +1,9 @@
-// seeds/seed.js — idempotent seed: re-runs leave the DB in the same state.
-// Data: 1 admin + 3 support engineers (with hashed passwords), 6 customers,
-// 18 tickets (all 6 categories, statuses open/pending/resolved), sample
-// comments, 1 analytics snapshot.
+// seed.js — insert-only-if-empty. SAFE for production by design:
+//   Empty DB (fresh deploy / fresh dev)  → seeds the demo dataset.
+//   DB containing ANY users              → exits WITHOUT writing anything.
+// It NEVER deletes or truncates. Deterministic test resets are handled by
+// backend/__tests__/helpers/resetDb.js (test-only, never run by knex or setup).
+const bcrypt = require('bcryptjs');
 
 const SEED_PASSWORD = 'Copilot#2026';
 
@@ -28,7 +30,7 @@ const tickets = [
   { id: 3,  subject: 'Request for consolidated invoicing', category: 'billing', status: 'resolved', priority: 'low',    customer_id: 3, assignee_id: 3, resolved_days_ago: 2, description: 'We need a single monthly invoice across all our subscriptions instead of one per workspace.' },
 
   // technical (4)
-  { id: 4,  subject: 'API returns 502 intermittently',      category: 'technical', status: 'open',    priority: 'urgent', customer_id: 6, assignee_id: 4, description: 'Every few minutes the /v2/ingest endpoint returns 502 for about 30 seconds. Started after we raised the request rate.' },
+  { id: 4,  subject: 'API returns 502 intermittently',      category: 'technical', status: 'open',    priority: 'urgent', customer_id: 6, assignee_id: 4, description: 'Every few minutes the /v2/ingest endpoint returns 502 for 30 seconds. Started after we raised the request rate.' },
   { id: 5,  subject: 'Webhook retries not firing',          category: 'technical', status: 'pending', priority: 'high',   customer_id: 3, assignee_id: 4, description: 'Failed webhook deliveries are never retried. We see events in the log marked delivered but nothing arrived at our endpoint.' },
   { id: 6,  subject: 'CSV export times out on large lists', category: 'technical', status: 'open',    priority: 'normal', customer_id: 2, assignee_id: null, description: 'Exporting a 40k-row list times out after 60 seconds. Smaller exports work fine.' },
   { id: 7,  subject: 'SSO login loop on Safari',            category: 'technical', status: 'resolved', priority: 'normal', customer_id: 4, assignee_id: 3, resolved_days_ago: 5, description: 'Users on Safari 17 get stuck in a redirect loop between the IdP and the app after SSO.' },
@@ -53,7 +55,7 @@ const tickets = [
   { id: 18, subject: 'Question about data residency',       category: 'other', status: 'pending', priority: 'normal', customer_id: 3, assignee_id: 3, description: 'For compliance we need to know in which region customer data is stored and processed.' },
 ];
 
-// Two comments for a few tickets so ticket detail has realistic content.
+// A few comments so ticket detail has realistic content.
 const comments = [
   { ticket_id: 1, author_id: 2, visibility: 'public',  body: 'Thanks for flagging — I can see both charges. I have opened a refund request with billing; expected turnaround is 3 business days.' },
   { ticket_id: 1, author_id: 2, visibility: 'internal', body: 'Duplicate charge confirmed in Stripe: ch_2PQ and ch_2PR. Refund of one charge approved internally.' },
@@ -64,20 +66,13 @@ const comments = [
 ];
 
 async function seed(knex) {
-  // Guard: only seed when the DB is empty or already contains our seed users.
-  // Makes re-running safe (truncates and reinserts).
-  const existingUsers = await knex('users').count({ n: '*' });
-  const userCount = Number(existingUsers[0].n);
-  if (userCount > 0) {
-    // Truncate + reinsert keeps seed re-runs deterministic.
-    await knex('analytics_snapshots').del();
-    await knex('ticket_comments').del();
-    await knex('tickets').del();
-    await knex('customers').del();
-    await knex('users').del();
+  // Guard: if ANY user exists, the DB is not fresh → do nothing.
+  // A populated production/dev database must NEVER be touched by a seed.
+  const [row] = await knex('users').count({ n: '*' });
+  if (Number(row.n) > 0) {
+    return; // insert-only-if-empty
   }
 
-  const bcrypt = require('bcryptjs');
   const hash = await bcrypt.hash(SEED_PASSWORD, Number(process.env.BCRYPT_ROUNDS || 12));
 
   const daysAgo = (n) => {
@@ -86,7 +81,7 @@ async function seed(knex) {
     return d;
   };
 
-  const usersWithDates = users.map((u, i) => ({
+  await knex('users').insert(users.map((u, i) => ({
     id: u.id,
     name: u.name,
     email: u.email,
@@ -94,13 +89,15 @@ async function seed(knex) {
     password_hash: hash,
     created_at: daysAgo(30 - i),
     updated_at: daysAgo(30 - i),
-  }));
-  const customersWithDates = customers.map((c, i) => ({
+  })));
+
+  await knex('customers').insert(customers.map((c, i) => ({
     ...c,
     created_at: daysAgo(28 - i),
     updated_at: daysAgo(28 - i),
-  }));
-  const ticketsWithDates = tickets.map((t, i) => ({
+  })));
+
+  await knex('tickets').insert(tickets.map((t, i) => ({
     id: t.id,
     subject: t.subject,
     description: t.description,
@@ -114,17 +111,14 @@ async function seed(knex) {
     resolved_at: t.resolved_days_ago !== undefined ? daysAgo(t.resolved_days_ago) : null,
     created_at: daysAgo(20 - i),
     updated_at: t.resolved_days_ago !== undefined ? daysAgo(t.resolved_days_ago) : daysAgo(20 - i),
-  }));
-  const commentsWithDates = comments.map((c, i) => ({
+  })));
+
+  await knex('ticket_comments').insert(comments.map((c, i) => ({
     ...c,
     created_at: daysAgo(18 - i),
     updated_at: daysAgo(18 - i),
-  }));
+  })));
 
-  await knex('users').insert(usersWithDates);
-  await knex('customers').insert(customersWithDates);
-  await knex('tickets').insert(ticketsWithDates);
-  await knex('ticket_comments').insert(commentsWithDates);
   await knex('analytics_snapshots').insert({
     snapshot_date: daysAgo(1).toISOString().slice(0, 10),
     tickets_created: 4,
@@ -135,7 +129,7 @@ async function seed(knex) {
     ai_drafts_rejected: 0,
   });
 
-  // Keep AUTO_INCREMENT aligned with explicit ids.
+  // Keep AUTO_INCREMENT aligned with the explicit ids.
   await knex.raw('ALTER TABLE users AUTO_INCREMENT = 5');
   await knex.raw('ALTER TABLE customers AUTO_INCREMENT = 7');
   await knex.raw('ALTER TABLE tickets AUTO_INCREMENT = 19');

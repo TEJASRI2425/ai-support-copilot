@@ -13,8 +13,8 @@ afterAll(async () => {
 
 beforeAll(async () => {
   // Reset DB to seed state so suites don't pollute each other (shared database).
-  const { execSync } = require('child_process');
-  execSync('npx knex seed:run --env test', { cwd: __dirname + '/..', stdio: 'ignore' });
+  const { resetDb } = require('./helpers/resetDb');
+  await resetDb();
 });
 
 describe('tickets.service (admin context)', () => {

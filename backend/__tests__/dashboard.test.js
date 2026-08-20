@@ -21,6 +21,8 @@ async function login(email) {
 }
 
 beforeAll(async () => {
+  const { resetDb } = require('./helpers/resetDb');
+  await resetDb(); // full reset: other suites may have created tickets
   adminCookie = await login('priya.raman@copilot.example');
   engineerCookie = await login('marcus.chen@copilot.example');
 });
