@@ -1,17 +1,35 @@
 // api.js — thin fetch wrapper. Relative /api URLs only (same-origin via the proxy).
-async function get(path) {
-  const res = await fetch(`/api${path}`);
+// Mutating calls carry X-Requested-With (CSRF guard pairs with the cookie session).
+async function request(path, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if (options.body !== undefined && typeof options.body !== 'string') {
+    headers['Content-Type'] = 'application/json';
+    options = { ...options, body: JSON.stringify(options.body) };
+  }
+  if (options.method && options.method !== 'GET') {
+    headers['X-Requested-With'] = 'XMLHttpRequest';
+  }
+  const res = await fetch(`/api${path}`, { ...options, headers, credentials: 'same-origin' });
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
     try {
       const body = await res.json();
       if (body && body.error) message = body.error;
     } catch (_) { /* non-JSON error body */ }
-    throw new Error(message);
+    const err = new Error(message);
+    err.status = res.status;
+    throw err;
   }
   return res.json();
 }
 
+const get = (path) => request(path);
+const post = (path, body) => request(path, { method: 'POST', body });
+const patch = (path, body) => request(path, { method: 'PATCH', body });
+
+export const login = (email, password) => post('/auth/login', { email, password });
+export const logout = () => post('/auth/logout', {});
+export const fetchMe = () => get('/auth/me');
 export const fetchHealth = () => get('/health');
 export const fetchTickets = (params = {}) => {
   const qs = new URLSearchParams(
@@ -21,4 +39,6 @@ export const fetchTickets = (params = {}) => {
 };
 export const fetchTicket = (id) => get(`/tickets/${id}`);
 export const fetchUsers = () => get('/users');
+export const fetchCustomers = () => get('/customers');
 export const fetchMeta = () => get('/meta');
+export const fetchLatestSnapshot = () => get('/analytics/snapshots/latest');

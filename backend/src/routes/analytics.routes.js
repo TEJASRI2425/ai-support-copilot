@@ -1,10 +1,12 @@
-// analytics.routes.js — thin.
+// analytics.routes.js — admin only (Phase 2 role rules).
 const express = require('express');
 const analyticsService = require('../services/analytics.service');
+const { requireAuth, requireRole } = require('../middleware/auth.middleware');
 const { isPositiveIntString } = require('../middleware/validate');
 const { badRequest } = require('../middleware/error');
 
 const router = express.Router();
+router.use(requireAuth, requireRole('admin'));
 
 router.get('/snapshots/latest', async (req, res, next) => {
   try {

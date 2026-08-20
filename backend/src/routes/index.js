@@ -5,6 +5,7 @@ const router = express.Router();
 
 router.use('/health', require('./health.routes'));
 router.use('/meta', require('./meta.routes'));
+router.use('/auth', require('./auth.routes'));
 router.use('/users', require('./users.routes'));
 router.use('/customers', require('./customers.routes'));
 router.use('/tickets', require('./tickets.routes'));

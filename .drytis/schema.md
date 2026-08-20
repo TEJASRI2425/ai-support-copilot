@@ -3,12 +3,13 @@
 ## Tables
 
 ### users
-| column    | type            | notes                              |
-|-----------|-----------------|------------------------------------|
-| id        | int unsigned AI | PK                                 |
-| name      | varchar(120)    |                                    |
-| email     | varchar(190)    | UNIQUE                             |
-| role      | enum            | `support_engineer` \| `admin`      |
+| column         | type            | notes                              |
+|----------------|-----------------|------------------------------------|
+| id             | int unsigned AI | PK                                 |
+| name           | varchar(120)    |                                    |
+| email          | varchar(190)    | UNIQUE                             |
+| role           | enum            | `support_engineer` \| `admin`      |
+| password_hash  | varchar(100)    | NULL — bcrypt cost 12 (Phase 2)    |
 | created_at / updated_at | datetime |                        |
 
 ### customers

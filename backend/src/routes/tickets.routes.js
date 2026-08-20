@@ -1,8 +1,9 @@
 // tickets.routes.js — thin: parse → service → respond. NO direct db access here.
 const express = require('express');
 const ticketService = require('../services/tickets.service');
+const { requireAuth } = require('../middleware/auth.middleware');
 const {
-  isNonEmptyString, requireStringFields, requireEnumFields, isPositiveIntString,
+  isNonEmptyString, requireEnumFields, isPositiveIntString,
 } = require('../middleware/validate');
 const { badRequest } = require('../middleware/error');
 const {
@@ -10,6 +11,7 @@ const {
 } = require('../constants');
 
 const router = express.Router();
+router.use(requireAuth);
 
 // GET /api/tickets?status=&category=&assignee_id=&customer_id=&q=&page=&per_page=
 router.get('/', async (req, res, next) => {
@@ -25,9 +27,11 @@ router.get('/', async (req, res, next) => {
       throw badRequest('per_page must be a positive integer');
     }
 
+    // Engineers may only list within their scope; admin can also filter to others.
     const result = await ticketService.listTickets(
       { status, category, assignee_id, customer_id, q },
       { page, per_page: perPage },
+      req.user,
     );
     res.json(result);
   } catch (err) {
@@ -62,7 +66,7 @@ router.post('/', async (req, res, next) => {
       external_id: body.external_id,
       customer_id: Number(body.customer_id),
       assignee_id: body.assignee_id !== undefined ? Number(body.assignee_id) : undefined,
-    });
+    }, req.user);
     res.status(201).json(ticket);
   } catch (err) {
     next(err);
@@ -74,7 +78,7 @@ router.get('/:id', async (req, res, next) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) throw badRequest('id must be a positive integer');
-    res.json(await ticketService.getTicketDetail(id));
+    res.json(await ticketService.getTicketDetail(id, req.user));
   } catch (err) {
     next(err);
   }
@@ -106,7 +110,7 @@ router.patch('/:id', async (req, res, next) => {
       }
     }
 
-    const ticket = await ticketService.updateTicket(id, patch);
+    const ticket = await ticketService.updateTicket(id, patch, req.user);
     res.json(ticket);
   } catch (err) {
     next(err);
@@ -119,21 +123,32 @@ router.post('/:id/comments', async (req, res, next) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) throw badRequest('id must be a positive integer');
     const body = req.body || {};
-    requireStringFields(body, ['body']);
+    requireStringBody(body);
     if (body.author_id === undefined || !Number.isInteger(Number(body.author_id))) {
       throw badRequest('author_id must be an integer');
+    }
+    // Comment author defaults to the session user; explicit author must match session
+    // (engineers can't forge comments as someone else).
+    if (Number(body.author_id) !== req.user.id) {
+      throw badRequest('author_id must match the authenticated user');
     }
     requireEnumFields(body, { visibility: COMMENT_VISIBILITIES });
 
     const comment = await ticketService.addComment(id, {
-      author_id: Number(body.author_id),
+      author_id: req.user.id,
       body: body.body,
       visibility: body.visibility,
-    });
+    }, req.user);
     res.status(201).json(comment);
   } catch (err) {
     next(err);
   }
 });
+
+function requireStringBody(body) {
+  if (!isNonEmptyString(body.body)) {
+    throw badRequest('Missing or empty required field: body');
+  }
+}
 
 module.exports = router;

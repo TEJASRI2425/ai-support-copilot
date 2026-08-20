@@ -1,12 +1,15 @@
 // seeds/seed.js — idempotent seed: re-runs leave the DB in the same state.
-// Data: 1 admin + 3 support engineers, 6 customers, 18 tickets (all 6 categories,
-// statuses open/pending/resolved), sample comments, 1 analytics snapshot.
+// Data: 1 admin + 3 support engineers (with hashed passwords), 6 customers,
+// 18 tickets (all 6 categories, statuses open/pending/resolved), sample
+// comments, 1 analytics snapshot.
+
+const SEED_PASSWORD = 'Copilot#2026';
 
 const users = [
-  { id: 1, name: 'Priya Raman', email: 'priya.raman@copilot.example', role: 'admin' },
-  { id: 2, name: 'Marcus Chen', email: 'marcus.chen@copilot.example', role: 'support_engineer' },
-  { id: 3, name: 'Dana Okafor', email: 'dana.okafor@copilot.example', role: 'support_engineer' },
-  { id: 4, name: 'Leo Fontaine', email: 'leo.fontaine@copilot.example', role: 'support_engineer' },
+  { id: 1, name: 'Priya Raman', email: 'priya.raman@copilot.example', role: 'admin', password: SEED_PASSWORD },
+  { id: 2, name: 'Marcus Chen', email: 'marcus.chen@copilot.example', role: 'support_engineer', password: SEED_PASSWORD },
+  { id: 3, name: 'Dana Okafor', email: 'dana.okafor@copilot.example', role: 'support_engineer', password: SEED_PASSWORD },
+  { id: 4, name: 'Leo Fontaine', email: 'leo.fontaine@copilot.example', role: 'support_engineer', password: SEED_PASSWORD },
 ];
 
 const customers = [
@@ -74,6 +77,9 @@ async function seed(knex) {
     await knex('users').del();
   }
 
+  const bcrypt = require('bcryptjs');
+  const hash = await bcrypt.hash(SEED_PASSWORD, Number(process.env.BCRYPT_ROUNDS || 12));
+
   const daysAgo = (n) => {
     const d = new Date();
     d.setUTCDate(d.getUTCDate() - n);
@@ -81,7 +87,11 @@ async function seed(knex) {
   };
 
   const usersWithDates = users.map((u, i) => ({
-    ...u,
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    role: u.role,
+    password_hash: hash,
     created_at: daysAgo(30 - i),
     updated_at: daysAgo(30 - i),
   }));

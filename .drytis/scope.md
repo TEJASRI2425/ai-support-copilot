@@ -15,3 +15,18 @@
 - Auth, login, roles enforcement (Phase 2)
 - Full UI: ticket detail pages, editors, dashboards (later phases)
 - Zendesk sync (Phase 5; only the external_source/external_id columns exist now)
+
+## Phase 2 — Authentication & Roles (COMPLETE)
+- [x] Email/password login for support_engineer + admin roles
+- [x] bcrypt (cost 12) password hashing; timing-safe login (dummy-hash compare)
+- [x] JWT httpOnly Secure SameSite=Lax cookie sessions + CSRF header check on mutations
+- [x] Protected ticket data: engineers see only tickets assigned to them or unassigned
+- [x] Admin-only analytics + user management (create/update users, change roles)
+- [x] Login page + role-aware minimal UI
+- [x] Access-matrix test coverage (anon/engineer/admin × every endpoint) — 89/89 green
+- [x] Login rate limiting (5 fails / 15 min per email+IP, trust proxy=1)
+
+## Phase 2 — deferred hardening (tracked, not blocking)
+- Password reset/change flows, email verification
+- Move SEED_PASSWORD to env-key before any production-adjacent use
+- Redis-backed limiter if we scale beyond one instance

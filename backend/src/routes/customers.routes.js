@@ -1,9 +1,11 @@
-// customers.routes.js — thin: parse → service → respond.
+// customers.routes.js — authenticated read access (both roles).
 const express = require('express');
 const customerService = require('../services/customers.service');
+const { requireAuth } = require('../middleware/auth.middleware');
 const { badRequest } = require('../middleware/error');
 
 const router = express.Router();
+router.use(requireAuth);
 
 router.get('/', async (req, res, next) => {
   try {
